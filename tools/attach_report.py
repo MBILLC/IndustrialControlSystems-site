@@ -50,7 +50,7 @@ def main():
     ap.add_argument("--bundle", required=True, type=Path, help="ModCheck HtmlReports folder")
     ap.add_argument("--tag", required=True, help="library release tag, e.g. v2.0.1")
     ap.add_argument("--repo", default="MBILLC/IndustrialControlSystems-site", help="repository of the report-<tag> release")
-    ap.add_argument("--library", default="hubertus65/IndustrialControlSystems", help="library repository (for the notes)")
+    ap.add_argument("--library", default="MBILLC/IndustrialControlSystems", help="library repository (for the notes)")
     ap.add_argument("--dry-run", action="store_true", help="check and zip, do not upload")
     a = ap.parse_args()
     if not (a.bundle / "report_state.json").is_file() or not (a.bundle / "index.html").is_file():
