@@ -46,14 +46,21 @@ Needs Hugo extended (≥ 0.126, for content adapters), git and Python 3.
   on are run through modelica-json as well. `tools/icons.py --json DIR --render CLASS` prints one
   icon as SVG.
 * **Test report.** A ModCheck `HtmlReports` folder (`index.html`, `batch_NNN.html`,
-  `data/`, `report_state.json` with schema 1). In CI it is the release asset
-  `modcheck-report.zip` of the library release; without it the site is built without a report.
+  `data/`, `report_state.json` with schema 1). In CI it is the asset
+  `modcheck-report.zip` of this repository's release `report-<tag>` (a published release cannot
+  take new assets once it is immutable), else of the library release itself; without it the site
+  is built without a report.
   `import_report.py` refuses a bundle that contains local paths. The default engine is Modelon
   Impact: run the library's case lists (`IndustrialControlSystems/Resources/regression_cases.yaml`,
   `Tests/Resources/regression_cases.yaml`) with ModCheck by hand on the release's tag (the
-  Impact server needs an interactive login, so CI cannot), then attach the `HtmlReports` folder
+  Impact server needs an interactive login, so CI cannot), then publish the `HtmlReports` folder
   with `tools/attach_report.py --bundle <HtmlReports> --tag <tag>`, which removes local paths
   from the public zip first (`--dry-run` checks and zips only).
+
+* **Exclusions.** `exclude.txt` lists classes left off the site although the documented release
+  still has them: no documentation page, and their cases are dropped from the test report.
+* **No private links.** The site is public: links into the private ModCheck repository are
+  replaced by their text, and `build.sh` fails if one is left.
 
 ## Publishing
 

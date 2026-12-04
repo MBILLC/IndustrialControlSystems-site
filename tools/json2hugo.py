@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn modelica-json output (format `json`) of a Modelica library into Hugo documentation pages.
 
-  json2hugo.py --json .cache/docs-json/json --library library --site . --repo hubertus65/IndustrialControlSystems --lib IndustrialControlSystems --ref v2.0.1
+  json2hugo.py --json .cache/docs-json/json --library library --site . --repo MBILLC/Requirements --ref v0.21.0
 
 For every class of the library one page is written under content/docs/: packages (classes with
 nested classes) as section pages (_index.html), the others as leaf pages. The page body is the
@@ -249,7 +249,8 @@ class Linker:
         def sub(m):
             url = self.resolve(m.group(3))
             return f"{m.group(1)}={m.group(2)}{url or '#'}{m.group(2)}"
-        return re.sub(r"""(href|src)\s*=\s*(["'])modelica://([^"']*)\2""", sub, html, flags=re.I)
+        html = re.sub(r"""(href|src)\s*=\s*(["'])modelica://([^"']*)\2""", sub, html, flags=re.I)
+        return unlink_private(html)
 
     def type_link(self, typ, scope):
         """Site or MSL URL of a type name used in class `scope` (best effort lookup)."""
@@ -272,6 +273,27 @@ def clean_html(html):
     html = re.sub(r"(?is)<head>.*?</head>", "", html)
     html = re.sub(r"(?is)</?(html|body)\b[^>]*>", "", html)
     return html.replace("{{", "&#123;&#123;").strip()
+
+
+def read_excludes(path):
+    """Class names, one per line, # comments; a class excludes its nested classes too."""
+    if not path or not path.is_file():
+        return set()
+    return {l.split("#")[0].strip() for l in path.read_text(encoding="utf-8").splitlines()} - {""}
+
+
+def is_excluded(full, excluded):
+    return any(full == e or full.startswith(e + ".") for e in excluded)
+
+
+# Links into private repositories are not shown on the public site: the anchor is replaced by
+# its text. ModCheck (the regression harness) is private.
+PRIVATE_LINK = re.compile(r"""<a\b[^>]*\bhref\s*=\s*["']https?://github\.com/MBILLC/ModCheck\b[^"']*["'][^>]*>(.*?)</a>""",
+                          re.I | re.S)
+
+
+def unlink_private(html):
+    return PRIVATE_LINK.sub(r"\1", html)
 
 
 def walk(c):
@@ -327,11 +349,15 @@ def main():
     ap.add_argument("--ref", required=True)
     ap.add_argument("--lib", default="Requirements", help="top-level package name")
     ap.add_argument("--msl", type=Path, help="folder holding the MSL's Modelica/ (for MSL link targets)")
+    ap.add_argument("--exclude", type=Path, help="file of classes left off the site (exclude.txt)")
     ap.add_argument("--msl-json", type=Path, action="append", default=[],
                     help="modelica-json output of the MSL classes the icons build on (tools/icons.py)")
     a = ap.parse_args()
     libdir = (a.library / a.lib).resolve()
     root = load(a.json, a.lib, libdir)
+    excluded = read_excludes(a.exclude)
+    for c in walk(root):
+        c.children = [ch for ch in c.children if not is_excluded(ch.full, excluded)]
     icon_dir = a.site / "static" / "docs-icons"
     for d in (a.site / "content" / "docs", a.site / "static" / "docs-resources", icon_dir):
         if d.exists():
