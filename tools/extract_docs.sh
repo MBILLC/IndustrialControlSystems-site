@@ -46,4 +46,4 @@ for round in 1 2 3 4 5 6; do
   done
 done
 python3 -I tools/json2hugo.py --json .cache/docs-json/json --msl-json .cache/msl-json/json --library "$LIB" \
-  --site . --repo hubertus65/IndustrialControlSystems --lib IndustrialControlSystems --extra-lib Tests --ref "$REF" --msl .cache/msl --exclude exclude.txt
+  --site . --repo MBILLC/IndustrialControlSystems --lib IndustrialControlSystems --extra-lib Tests --ref "$REF" --msl .cache/msl --exclude exclude.txt

@@ -12,7 +12,7 @@ params:
   logo: /images/LogoWhiteFont.svg
   favicon: /images/MBI-favicon.svg
   darkMode: false
-  github: hubertus65/IndustrialControlSystems
+  github: MBILLC/IndustrialControlSystems
   linkedin: hubertus-tummescheit-5220752
   # Where tools/build.sh puts the checked-out library release (not committed).
   libraryDir: library
@@ -36,7 +36,7 @@ menus:
       weight: 2
     - identifier: releases
       name: Releases
-      url: https://github.com/hubertus65/IndustrialControlSystems/releases
+      url: https://github.com/MBILLC/IndustrialControlSystems/releases
       weight: 3
     - identifier: license
       name: License

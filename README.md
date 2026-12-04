@@ -1,10 +1,10 @@
 # IndustrialControlSystems-site
 
-Website of the [IndustrialControlSystems](https://github.com/hubertus65/IndustrialControlSystems) Modelica library:
+Website of the [IndustrialControlSystems](https://github.com/MBILLC/IndustrialControlSystems) Modelica library:
 its documentation and its ModCheck test report, for one library release. Built with Hugo in
 the MBI branding of [modelbased.cloud](https://www.modelbased.cloud).
 
-Status: work in progress, not published yet.
+Status: published at <https://industrialcontrol.modelbased.cloud>.
 
 ## Layout
 

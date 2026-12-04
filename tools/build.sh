@@ -3,8 +3,8 @@
 #
 #   tools/build.sh [--ref TAG] [--library-src URL|PATH] [--bundle DIR] [-- hugo args...]
 #
-#   --ref          library tag to document (default: the latest release of hubertus65/IndustrialControlSystems)
-#   --library-src  where to clone the library from (default: https://github.com/hubertus65/IndustrialControlSystems.git;
+#   --ref          library tag to document (default: the latest release of MBILLC/IndustrialControlSystems)
+#   --library-src  where to clone the library from (default: https://github.com/MBILLC/IndustrialControlSystems.git;
 #                  a local checkout works too, its committed state at --ref is used)
 #   --bundle       ModCheck HtmlReports folder for the test report (default: none)
 #
@@ -13,7 +13,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-REF="" ; SRC="https://github.com/hubertus65/IndustrialControlSystems.git" ; BUNDLE=""
+REF="" ; SRC="https://github.com/MBILLC/IndustrialControlSystems.git" ; BUNDLE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --ref) REF="$2"; shift 2 ;;
