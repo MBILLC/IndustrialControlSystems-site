@@ -94,7 +94,11 @@ jobs:
         # Option 1 of the transfer plan: the bundle is a release asset of the library,
         # modcheck-report.zip holding the HtmlReports folder. Missing asset = no report.
         run: |
-          ref="${REF:-$(gh release view -R hubertus65/IndustrialControlSystems --json tagName -q .tagName)}"
+          ref="${REF:-$(gh release view -R hubertus65/IndustrialControlSystems --json tagName -q .tagName 2>/dev/null || true)}"
+          if [[ -z "$ref" ]]; then   # no release yet: the default branch
+            ref=$(gh repo view hubertus65/IndustrialControlSystems --json defaultBranchRef -q .defaultBranchRef.name)
+            echo "::notice::The library has no release yet; documenting its branch $ref"
+          fi
           echo "REF=$ref" >> "$GITHUB_ENV"
           mkdir -p ${{ runner.temp }}/bundle
           if gh release download "$ref" -R hubertus65/IndustrialControlSystems -p modcheck-report.zip -D ${{ runner.temp }}; then
