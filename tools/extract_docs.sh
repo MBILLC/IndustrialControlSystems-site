@@ -31,6 +31,8 @@ fi
 rm -rf .cache/docs-json
 export MODELICAPATH="$PWD/.cache/msl:$PWD/$LIB"
 node .cache/modelica-json/app.js -i "$LIB/IndustrialControlSystems" -o json -d .cache/docs-json
+# the test library Tests (same repository) is documented too, below /docs/Tests/: the test report links its models
+node .cache/modelica-json/app.js -i "$LIB/Tests" -o json -d .cache/docs-json
 # MSL classes the icons need; .cache/msl-json is kept between runs (same pinned MSL)
 touch .cache/msl-json.done
 for round in 1 2 3 4 5 6; do
@@ -44,4 +46,4 @@ for round in 1 2 3 4 5 6; do
   done
 done
 python3 -I tools/json2hugo.py --json .cache/docs-json/json --msl-json .cache/msl-json/json --library "$LIB" \
-  --site . --repo hubertus65/IndustrialControlSystems --lib IndustrialControlSystems --ref "$REF" --msl .cache/msl --exclude exclude.txt
+  --site . --repo hubertus65/IndustrialControlSystems --lib IndustrialControlSystems --extra-lib Tests --ref "$REF" --msl .cache/msl --exclude exclude.txt

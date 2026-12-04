@@ -3,6 +3,9 @@
 
   json2hugo.py --json .cache/docs-json/json --library library --site . --repo MBILLC/Requirements --ref v0.21.0
 
+With --extra-lib (repeatable) further top-level libraries of the same checkout, such as a test
+library, are documented too, below content/docs/<Name>/; links between the libraries resolve.
+
 For every class of the library one page is written under content/docs/: packages (classes with
 nested classes) as section pages (_index.html), the others as leaf pages. The page body is the
 class's Documentation info (and revisions); the front matter carries the class's description
@@ -163,8 +166,11 @@ def load(json_root: Path, lib: str, libdir: Path) -> Cls:
 
 
 class Linker:
-    def __init__(self, lib, libdir: Path, static_dir: Path, known: set[str], msl: Path | None = None):
+    def __init__(self, lib, libdir: Path, static_dir: Path, known: set[str], msl: Path | None = None,
+                 extra: dict[str, Path] | None = None):
         self.lib, self.libdir, self.static_dir, self.known = lib, libdir, static_dir, known
+        # all documented libraries, name -> folder; the first (lib) is at /docs/, others at /docs/<Name>/
+        self.libs = {lib: libdir, **(extra or {})}
         # Hugo matches page paths case-insensitively: of classes whose names differ only in
         # case (Units.Conversions.from_MOhm / from_mOhm), the second gets the segment Name-2
         self.segment = {}
@@ -208,7 +214,8 @@ class Linker:
     def parts(self, full):
         """Path segments of the class's page below /docs/."""
         names = full.split(".")
-        return [self.segment.get(".".join(names[:k + 1]), names[k]) for k in range(1, len(names))]
+        head = [] if names[0] == self.lib else [names[0]]
+        return head + [self.segment.get(".".join(names[:k + 1]), names[k]) for k in range(1, len(names))]
 
     def class_url(self, full):
         return "/docs/" + "".join(p + "/" for p in self.parts(full))
@@ -218,26 +225,29 @@ class Linker:
         if "#" in target:
             target, frag = target.split("#", 1)
             frag = "#" + frag
-        if target.startswith(self.lib + "/"):
-            rel = target[len(self.lib) + 1:]
-            src = self.libdir / rel
-            if not src.is_file():
-                self.unresolved.add("modelica://" + target)
-                return None
-            if rel not in self.copied:
-                dst = self.static_dir / rel
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src, dst)
-                self.copied.add(rel)
-            return "/docs-resources/" + rel + frag
-        if target == self.lib or target.startswith(self.lib + "."):
-            name = target.rstrip("/.")
-            while name and name not in self.known:
-                name = name.rpartition(".")[0]
-            if not name:
-                self.unresolved.add("modelica://" + target)
-                return None
-            return self.class_url(name) + frag
+        for lib, libdir in self.libs.items():
+            if target.startswith(lib + "/"):
+                rel = target[len(lib) + 1:]
+                src = libdir / rel
+                if not src.is_file():
+                    self.unresolved.add("modelica://" + target)
+                    return None
+                if lib != self.lib:
+                    rel = f"{lib}/{rel}"
+                if rel not in self.copied:
+                    dst = self.static_dir / rel
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src, dst)
+                    self.copied.add(rel)
+                return "/docs-resources/" + rel + frag
+            if target == lib or target.startswith(lib + "."):
+                name = target.rstrip("/.")
+                while name and name not in self.known:
+                    name = name.rpartition(".")[0]
+                if not name:
+                    self.unresolved.add("modelica://" + target)
+                    return None
+                return self.class_url(name) + frag
         if target.startswith("Modelica/Resources/"):
             return "https://doc.modelica.org/Modelica%204.1.0/" + target[len("Modelica/"):] + frag
         if target == "Modelica" or target.startswith("Modelica."):
@@ -258,7 +268,7 @@ class Linker:
             typ = "Modelica.Units." + typ
         if typ.startswith("Modelica."):
             return self.msl_url(typ)
-        cands = [typ] if typ.startswith(self.lib + ".") else []
+        cands = [typ] if typ.split(".")[0] in self.libs else []
         s = scope
         while s:
             cands.append(f"{s}.{typ}")
@@ -302,10 +312,12 @@ def walk(c):
         yield from walk(ch)
 
 
-def write(root: Cls, site: Path, linker: Linker, repo: str, ref: str, icon_of=lambda full: ""):
+def write(roots: list[Cls], site: Path, linker: Linker, repo: str, ref: str, icon_of=lambda full: ""):
+    """roots: the main library, then the extra libraries (sections /docs/<Name>/, listed last)."""
     out = site / "content" / "docs"
     n = 0
-    for c in walk(root):
+    by_full = {c.full: c for r in roots for c in walk(r)}
+    for c in (c for r in roots for c in walk(r)):
         parts = linker.parts(c.full)
         if c.children or not parts:
             path = out.joinpath(*parts, "_index.html")
@@ -313,8 +325,8 @@ def write(root: Cls, site: Path, linker: Linker, repo: str, ref: str, icon_of=la
             path = out.joinpath(*parts[:-1], parts[-1] + ".html")
         path.parent.mkdir(parents=True, exist_ok=True)
         parent = c.full.rpartition(".")[0]
-        siblings = [x.name for x in next((p.children for p in walk(root) if p.full == parent), [])]
-        weight = siblings.index(c.name) + 1 if c.name in siblings else 1
+        siblings = [x.name for x in by_full[parent].children] if parent in by_full else []
+        weight = siblings.index(c.name) + 1 if c.name in siblings else (1 if c is roots[0] else 1000 + roots.index(c))
         body = clean_html(linker.rewrite(c.info))
         if c.revisions.strip():
             body += '\n<h2 id="revisions">Revisions</h2>\n' + clean_html(linker.rewrite(c.revisions))
@@ -349,21 +361,25 @@ def main():
     ap.add_argument("--ref", required=True)
     ap.add_argument("--lib", default="Requirements", help="top-level package name")
     ap.add_argument("--msl", type=Path, help="folder holding the MSL's Modelica/ (for MSL link targets)")
+    ap.add_argument("--extra-lib", action="append", default=[],
+                    help="another top-level package of the checkout to document, below /docs/<Name>/ (repeatable)")
     ap.add_argument("--exclude", type=Path, help="file of classes left off the site (exclude.txt)")
     ap.add_argument("--msl-json", type=Path, action="append", default=[],
                     help="modelica-json output of the MSL classes the icons build on (tools/icons.py)")
     a = ap.parse_args()
     libdir = (a.library / a.lib).resolve()
-    root = load(a.json, a.lib, libdir)
+    extra = {n: (a.library / n).resolve() for n in a.extra_lib}
+    roots = [load(a.json, a.lib, libdir)] + [load(a.json, n, d) for n, d in extra.items()]
     excluded = read_excludes(a.exclude)
-    for c in walk(root):
-        c.children = [ch for ch in c.children if not is_excluded(ch.full, excluded)]
+    for r in roots:
+        for c in walk(r):
+            c.children = [ch for ch in c.children if not is_excluded(ch.full, excluded)]
     icon_dir = a.site / "static" / "docs-icons"
     for d in (a.site / "content" / "docs", a.site / "static" / "docs-resources", icon_dir):
         if d.exists():
             shutil.rmtree(d)
-    known = {c.full for c in walk(root)}
-    linker = Linker(a.lib, libdir, a.site / "static" / "docs-resources", known, a.msl)
+    known = {c.full for r in roots for c in walk(r)}
+    linker = Linker(a.lib, libdir, a.site / "static" / "docs-resources", known, a.msl, extra)
     renderer = icons.Renderer(icons.Index([a.json, *a.msl_json]),
                               resolve_url=lambda u: linker.resolve(u))
     drawn = []
@@ -382,7 +398,7 @@ def main():
         drawn.append(full)
         return "/docs-icons/" + full + ".svg"
 
-    n = write(root, a.site, linker, a.repo, a.ref, icon_of)
+    n = write(roots, a.site, linker, a.repo, a.ref, icon_of)
     print(f"{n} class pages, {len(drawn)} icons, {len(linker.copied)} resource files")
     if linker.unresolved:
         print(f"{len(linker.unresolved)} modelica:// targets not resolved (rendered as '#'):", file=sys.stderr)
