@@ -40,7 +40,13 @@ fi
 
 rm -f data/testreport.json; rm -rf static/tests/modcheck
 if [[ -n "$BUNDLE" ]]; then
-  python3 -I tools/import_report.py --bundle "$BUNDLE" --site .
+  python3 -I tools/import_report.py --bundle "$BUNDLE" --site . --exclude exclude.txt
 fi
 
 hugo --gc --minify "$@"
+
+# The site is public: no links into private repositories (ModCheck is private).
+if grep -rIl -i "github\.com/MBILLC/ModCheck" public/ ; then
+  echo "error: the built site links the private ModCheck repository (files above)" >&2
+  exit 1
+fi
