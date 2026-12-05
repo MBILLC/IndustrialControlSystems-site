@@ -2,8 +2,14 @@
 {{ $file := printf "%s/%s" site.Params.libraryDir (site.Params.licenseFile | default "LICENSE") }}
 <div class="container py-5">
   <h1>License</h1>
-  <p>The {{ site.Params.libraryPackage }} library was developed by Marco Bonvini and Alberto Leva
-     (Politecnico di Milano), <a href="https://github.com/looms-polimi/IndustrialControlSystems">looms-polimi/IndustrialControlSystems</a>.
+  <p><strong>Copyright &copy; 2010-2026, The IndustrialControlSystems Authors:</strong><br>
+     <strong>Original Authors</strong><br>
+     Marco Bonvini<br>
+     Alberto Leva (Politecnico di Milano)<br>
+     <strong>Contributor since 2025</strong><br>
+     Hubertus Tummescheit, Model Based Innovation LLC</p>
+  <p>The {{ site.Params.libraryPackage }} library was first published by Politecnico di Milano at
+     <a href="https://github.com/looms-polimi/IndustrialControlSystems">looms-polimi/IndustrialControlSystems</a>.
      Its license and copyright notice, as in the release:</p>
   {{ if fileExists $file }}<pre class="p-3 bg-light">{{ readFile $file }}</pre>
   {{ else }}<p>The license text is taken from the library release at build time.</p>{{ end }}
