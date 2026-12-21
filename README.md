@@ -16,6 +16,7 @@ Status: published at <https://industrialcontrol.modelbased.cloud>.
 | `content/tests/_content.gotmpl` | Hugo content adapter: one page per ModCheck case |
 | `tools/build.sh` | the build, used locally and in CI |
 | `tools/import_report.py` | imports a ModCheck `HtmlReports` bundle |
+| `tools/import_credibility.py` | imports the release's credibility report (executed notebooks) for `/credibility/` |
 | `.github/workflows/site.yml` | builds on push and pull request; deploys on a manual run with `deploy`, a library-release dispatch, or a new library release (daily check, with `AUTO_DEPLOY`) |
 
 Generated at build time and not committed: `library/` (the library at the release tag),
@@ -56,6 +57,11 @@ Needs Hugo extended (≥ 0.126, for content adapters), git and Python 3.
   Impact server needs an interactive login, so CI cannot), then publish the `HtmlReports` folder
   with `tools/attach_report.py --bundle <HtmlReports> --tag <tag>`, which removes local paths
   from the public zip first (`--dry-run` checks and zips only).
+* **Credibility report.** The executed notebooks
+  `Resources/Notebooks/*_Credibility_Part<N>.ipynb` of the library checkout, joined into one page by
+  `import_credibility.py`: text and displayed results, without the code. It refuses notebooks with
+  errors, unexecuted cells or local paths. A release without the notebooks is built without the report,
+  and the home page then does not link it.
 
 * **Exclusions.** `exclude.txt` lists classes left off the site although the documented release
   still has them: no documentation page, and their cases are dropped from the test report.
