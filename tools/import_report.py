@@ -81,7 +81,7 @@ def main():
         sys.exit(f"report_state.json schema {state.get('schema')!r}; this importer knows schema 1")
     index = (a.bundle / "index.html").read_text(encoding="utf-8")
     m = re.search(r'<div class="meta">(.*?)</div>', index, re.S)
-    meta = [html.unescape(p).strip() for p in re.split(r"&nbsp;\|&nbsp;", m.group(1))] if m else []
+    meta = [html.unescape(re.sub(r"<[^>]+>", "", p)).strip() for p in re.split(r"&nbsp;\|&nbsp;", m.group(1))] if m else []
 
     batch_size = state["batch_size"]
     # case_slots is empty in a report whose index was rebuilt; then the batch page is the one
