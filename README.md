@@ -15,6 +15,7 @@ Status: published at <https://industrialcontrol.modelbased.cloud>.
 | `layouts/` | site templates: home page, documentation pages, test report |
 | `content/tests/_content.gotmpl` | Hugo content adapter: one page per ModCheck case |
 | `tools/build.sh` | the build, used locally and in CI |
+| `tools/import_credibility.py` | imports the release's credibility report (executed notebooks) for `/credibility/` |
 | `tools/import_report.py` | imports the ModCheck `HtmlReports` bundles, one per library |
 | `tools/attach_report.py` | publishes a release's bundles as `modcheck-report.zip` of the release `report-<tag>` |
 | `tools/selftest_report.py` | tests the two scripts above on synthetic bundles (run in CI) |
@@ -58,6 +59,16 @@ Needs Hugo extended (≥ 0.126, for content adapters), git and Python 3.
   must be unique across the libraries. Models without a documentation page (the `Tests`
   library) link to their source at the release on GitHub (`params.github`).
   `import_report.py` refuses a bundle that contains local paths. The default engine is Modelon
+  Impact: run the library's case lists (`IndustrialControlSystems/Resources/regression_cases.yaml`,
+  `Tests/Resources/regression_cases.yaml`) with ModCheck by hand on the release's tag (the
+  Impact server needs an interactive login, so CI cannot), then publish the `HtmlReports` folder
+  with `tools/attach_report.py --bundle <HtmlReports> --tag <tag>`, which removes local paths
+  from the public zip first (`--dry-run` checks and zips only).
+* **Credibility report.** The executed notebooks
+  `Resources/Notebooks/*_Credibility_Part<N>.ipynb` of the library checkout, joined into one page by
+  `import_credibility.py`: text and displayed results, without the code. It refuses notebooks with
+  errors, unexecuted cells or local paths. A release without the notebooks is built without the report,
+  and the home page then does not link it.
   Impact: on the release's tag, run each case list by itself with ModCheck's defaults, so each
   library's report goes to its own `Resources/HtmlReports/` and is checked against its own
   `ReferenceResults/` (the Impact server needs an interactive login, so CI cannot):

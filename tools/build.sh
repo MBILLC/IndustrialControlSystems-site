@@ -10,7 +10,7 @@
 #                  library); repeatable, one per library's case list (default: none)
 #
 # Steps: check out the library at --ref into library/, generate the documentation pages,
-# import the report bundle, run Hugo. Everything generated is git-ignored.
+# import the report bundle and the release's credibility report, run Hugo. Everything generated is git-ignored.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -48,10 +48,13 @@ if [[ ${#BUNDLES[@]} -gt 0 ]]; then
     --library-dir library ${GITHUB:+--source-url "https://github.com/$GITHUB/blob/$REF"}
 fi
 
+# Credibility report: the executed notebooks of the release (Resources/Notebooks), if it has them.
+python3 -I tools/import_credibility.py --library library --site .
+
 hugo --gc --minify "$@"
 
-# The site is public: no links into private repositories (ModCheck is private).
-if grep -rIl -i "github\.com/MBILLC/ModCheck" public/ ; then
-  echo "error: the built site links the private ModCheck repository (files above)" >&2
+# The site is public: no links into private repositories (ModCheck, credible-process-tools).
+if grep -rIlE -i "github\.com/MBILLC/(ModCheck|credible-process-tools)" public/ ; then
+  echo "error: the built site links a private repository (files above)" >&2
   exit 1
 fi
