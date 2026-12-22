@@ -15,7 +15,9 @@ Status: published at <https://industrialcontrol.modelbased.cloud>.
 | `layouts/` | site templates: home page, documentation pages, test report |
 | `content/tests/_content.gotmpl` | Hugo content adapter: one page per ModCheck case |
 | `tools/build.sh` | the build, used locally and in CI |
-| `tools/import_report.py` | imports a ModCheck `HtmlReports` bundle |
+| `tools/import_report.py` | imports the ModCheck `HtmlReports` bundles, one per library |
+| `tools/attach_report.py` | publishes a release's bundles as `modcheck-report.zip` of the release `report-<tag>` |
+| `tools/selftest_report.py` | tests the two scripts above on synthetic bundles (run in CI) |
 | `.github/workflows/site.yml` | builds on push and pull request; deploys on a manual run with `deploy`, a library-release dispatch, or a new library release (daily check, with `AUTO_DEPLOY`) |
 
 Generated at build time and not committed: `library/` (the library at the release tag),
@@ -27,7 +29,7 @@ Generated at build time and not committed: `library/` (the library at the releas
 git clone --recurse-submodules https://github.com/MBILLC/IndustrialControlSystems-site.git
 cd IndustrialControlSystems-site
 tools/build.sh --ref master --library-src ~/GitHub/IndustrialControlSystems \
-               --bundle <ModCheck HtmlReports folder>
+               --bundle <HtmlReports of the library> --bundle <HtmlReports of Tests>
 hugo server       # preview at http://localhost:1313
 ```
 
@@ -45,17 +47,32 @@ Needs Hugo extended (≥ 0.126, for content adapters), git and Python 3.
   connector icons at their placements, `%name`/`%parameter` text); the MSL classes they build
   on are run through modelica-json as well. `tools/icons.py --json DIR --render CLASS` prints one
   icon as SVG.
-* **Test report.** A ModCheck `HtmlReports` folder (`index.html`, `batch_NNN.html`,
-  `data/`, `report_state.json` with schema 1). In CI it is the asset
-  `modcheck-report.zip` of this repository's release `report-<tag>` (a published release cannot
-  take new assets once it is immutable), else of the library release itself; without it the site
-  is built without a report.
+* **Test report.** One ModCheck `HtmlReports` folder per library that the release is tested
+  with (`index.html`, `batch_NNN.html`, `data/`, `report_state.json` with schema 1). In CI they
+  are the asset `modcheck-report.zip` of this repository's release `report-<tag>` (a published
+  release cannot take new assets once it is immutable), else of the library release itself;
+  without it the site is built without a report. The zip holds one folder per library, or, for
+  one library and every report up to v2.0.3, the bundle's files at its root; `import_report.py`
+  reads both. The test page shows the totals over all libraries, then one table per library with
+  its own run line and its own ModCheck report; case pages are `/tests/<case>`, so case names
+  must be unique across the libraries. Models without a documentation page (the `Tests`
+  library) link to their source at the release on GitHub (`params.github`).
   `import_report.py` refuses a bundle that contains local paths. The default engine is Modelon
-  Impact: run the library's case lists (`IndustrialControlSystems/Resources/regression_cases.yaml`,
-  `Tests/Resources/regression_cases.yaml`) with ModCheck by hand on the release's tag (the
-  Impact server needs an interactive login, so CI cannot), then publish the `HtmlReports` folder
-  with `tools/attach_report.py --bundle <HtmlReports> --tag <tag>`, which removes local paths
-  from the public zip first (`--dry-run` checks and zips only).
+  Impact: on the release's tag, run each case list by itself with ModCheck's defaults, so each
+  library's report goes to its own `Resources/HtmlReports/` and is checked against its own
+  `ReferenceResults/` (the Impact server needs an interactive login, so CI cannot):
+
+  ```sh
+  # in ModCheck's Resources folder; LIB is the library checkout at the tag
+  python ModCheck/regression_testing.py --config $LIB/IndustrialControlSystems/Resources/regression_cases.yaml
+  python ModCheck/regression_testing.py --config $LIB/Tests/Resources/regression_cases.yaml
+  # in this repository
+  tools/attach_report.py --tag <tag> --bundle $LIB/IndustrialControlSystems/Resources/HtmlReports \
+                                     --bundle $LIB/Tests/Resources/HtmlReports
+  ```
+
+  `attach_report.py` removes local paths from the public zip first (`--dry-run` checks and
+  zips only). `tools/selftest_report.py` tests both scripts on synthetic bundles; CI runs it.
 
 * **Exclusions.** `exclude.txt` lists classes left off the site although the documented release
   still has them: no documentation page, and their cases are dropped from the test report.
