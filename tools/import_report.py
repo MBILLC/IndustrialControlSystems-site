@@ -2,8 +2,8 @@
 """Import ModCheck HTML report bundles into the Hugo site.
 
 A bundle is ModCheck's HtmlReports folder: index.html, batch_NNN.html, data/ and
-report_state.json. A release is tested by one case list per library (IndustrialControlSystems,
-Tests), each with its own bundle; --bundle is given once per bundle, or once for a folder
+report_state.json. A release is tested by one case list per library (the library and,
+for example, Tests), each with its own bundle; --bundle is given once per bundle, or once for a folder
 holding them (an unzipped modcheck-report.zip of several libraries, tools/attach_report.py).
 This script
 

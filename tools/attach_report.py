@@ -2,21 +2,20 @@
 """Publish the ModCheck HTML report bundles of a library release, as the site expects them.
 
 The site's test report of library release <tag> is the asset modcheck-report.zip of the release
-report-<tag> of this site repository (MBILLC/IndustrialControlSystems-site). The library's own releases are
+report-<tag> of this site repository. The library's own releases may be
 immutable once published, so a report made after the release cannot be attached to them; the
 site falls back to a modcheck-report.zip on the library release itself if one was attached
 before publishing. Its default engine is Modelon Impact. A release is tested by one case list per
-library, each run by itself with ModCheck on a machine logged in to Impact, on the release's tag;
-each writes its own bundle (its library's Resources/HtmlReports/). Then, from the library checkout:
+library, on the release's tag; each writes its own bundle. The library's test workflows do that, and
+tools/release_watch.py then calls this script. By hand, with bundles made by ModCheck:
 
-  tools/attach_report.py --tag v2.1.0 --bundle IndustrialControlSystems/Resources/HtmlReports
-                         --bundle Tests/Resources/HtmlReports      # check, zip, upload
-  (the same with --dry-run)                                        # check and zip only
+  tools/attach_report.py --tag v2.1.0 --bundle <HtmlReports> [--bundle <HtmlReports of Tests>]  # check, zip, upload
+  (the same with --dry-run)                                                       # check and zip only
 
 Each bundle is named by its library: the top package of its models, or NAME in
 --bundle NAME=PATH (needed when one bundle covers several top packages). With several bundles
 the zip holds one folder per library; with one, the bundle's files are at the zip's root (the
-layout of every report up to v2.0.3). tools/import_report.py reads both. Case names must be
+layout of a report from one case list). tools/import_report.py reads both. Case names must be
 unique across the bundles (the site's case pages are /tests/<case>).
 
 The asset is public. The script works on a copy of the bundles: it drops the fields that hold
@@ -25,7 +24,8 @@ files, then refuses to go on if any file still contains a local path (C:\\..., /
 /Users/..., \\\\server\\...). Publishing needs the GitHub CLI (gh) with write access to the
 site repository. It creates the release report-<tag> with the zip in one step (immutable
 releases accept assets only while being created); if report-<tag> already exists the script
-stops: delete that release first to replace the report.
+stops: delete that release first to replace the report. The names of both repositories are in
+tools/library.json; this file is the same in all library sites.
 """
 from __future__ import annotations
 
@@ -62,8 +62,9 @@ def main():
     ap.add_argument("--bundle", required=True, type=bundle_arg, action="append", metavar="[NAME=]DIR",
                     help="ModCheck HtmlReports folder, one per library; repeatable")
     ap.add_argument("--tag", required=True, help="library release tag, e.g. v2.0.1")
-    ap.add_argument("--repo", default="MBILLC/IndustrialControlSystems-site", help="repository of the report-<tag> release")
-    ap.add_argument("--library", default="MBILLC/IndustrialControlSystems", help="library repository (for the notes)")
+    cfg = json.loads((Path(__file__).resolve().parent / "library.json").read_text(encoding="utf-8"))
+    ap.add_argument("--repo", default=cfg["site"], help="repository of the report-<tag> release")
+    ap.add_argument("--library", default=cfg["library"], help="library repository (for the notes)")
     ap.add_argument("--dry-run", action="store_true", help="check and zip, do not upload")
     a = ap.parse_args()
 
