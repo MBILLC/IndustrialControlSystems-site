@@ -18,8 +18,10 @@ Status: published at <https://industrialcontrol.modelbased.cloud>.
 | `tools/import_credibility.py` | imports the release's credibility report (executed notebooks) for `/credibility/` |
 | `tools/import_report.py` | imports the ModCheck `HtmlReports` bundles, one per library |
 | `tools/attach_report.py` | publishes a release's bundles as `modcheck-report.zip` of the release `report-<tag>` |
-| `tools/selftest_report.py` | tests the two scripts above on synthetic bundles (run in CI) |
-| `.github/workflows/site.yml` | builds on push and pull request; deploys on a manual run with `deploy`, a library-release dispatch, or a new library release (daily check, with `AUTO_DEPLOY`) |
+| `tools/release_watch.py` | decides whether a library release goes online, and publishes its test report from the library's regression run |
+| `tools/selftest_report.py`, `tools/selftest_release.py` | test the scripts above on synthetic data (run in CI) |
+| `.github/workflows/release-check.yml` | runs `site.yml` every hour to look for a new library release |
+| `.github/workflows/site.yml` | builds on push and pull request; deploys a new library release by itself once its test report is there, and on a manual run with `deploy` |
 
 Generated at build time and not committed: `library/` (the library at the release tag),
 `content/docs/`, `static/docs-resources/`, `static/tests/modcheck/`, `data/*.json`.
@@ -58,20 +60,16 @@ Needs Hugo extended (≥ 0.126, for content adapters), git and Python 3.
   its own run line and its own ModCheck report; case pages are `/tests/<case>`, so case names
   must be unique across the libraries. Models without a documentation page (the `Tests`
   library) link to their source at the release on GitHub (`params.github`).
-  `import_report.py` refuses a bundle that contains local paths. The default engine is Modelon
-  Impact: run the library's case lists (`IndustrialControlSystems/Resources/regression_cases.yaml`,
-  `Tests/Resources/regression_cases.yaml`) with ModCheck by hand on the release's tag (the
-  Impact server needs an interactive login, so CI cannot), then publish the `HtmlReports` folder
-  with `tools/attach_report.py --bundle <HtmlReports> --tag <tag>`, which removes local paths
-  from the public zip first (`--dry-run` checks and zips only).
-* **Credibility report.** The executed notebooks
-  `Resources/Notebooks/*_Credibility_Part<N>.ipynb` of the library checkout, joined into one page by
-  `import_credibility.py`: text and displayed results, without the code. It refuses notebooks with
-  errors, unexecuted cells or local paths. A release without the notebooks is built without the report,
-  and the home page then does not link it.
-  Impact: on the release's tag, run each case list by itself with ModCheck's defaults, so each
-  library's report goes to its own `Resources/HtmlReports/` and is checked against its own
-  `ReferenceResults/` (the Impact server needs an interactive login, so CI cannot):
+  `import_report.py` refuses a bundle that contains local paths.
+
+  The report is made by the library's workflow `regression.yml`, which runs both case lists
+  (`IndustrialControlSystems/Resources/regression_cases.yaml`, `Tests/Resources/regression_cases.yaml`)
+  with ModCheck on a Modelon Impact server, with an API key. This site takes the report from the
+  run's artifact (see *Publishing*). The artifact is kept for 10 days.
+
+  By hand, for a run made elsewhere or an expired artifact: run each case list by itself on the
+  release's tag with ModCheck's defaults, so that each library's report goes to its own
+  `Resources/HtmlReports/`, then publish them:
 
   ```sh
   # in ModCheck's Resources folder; LIB is the library checkout at the tag
@@ -83,7 +81,12 @@ Needs Hugo extended (≥ 0.126, for content adapters), git and Python 3.
   ```
 
   `attach_report.py` removes local paths from the public zip first (`--dry-run` checks and
-  zips only). `tools/selftest_report.py` tests both scripts on synthetic bundles; CI runs it.
+  zips only).
+* **Credibility report.** The executed notebooks
+  `Resources/Notebooks/*_Credibility_Part<N>.ipynb` of the library checkout, joined into one page by
+  `import_credibility.py`: text and displayed results, without the code. It refuses notebooks with
+  errors, unexecuted cells or local paths. A release without the notebooks is built without the report,
+  and the home page then does not link it.
 
 * **Exclusions.** `exclude.txt` lists classes left off the site although the documented release
   still has them: no documentation page, and their cases are dropped from the test report.
@@ -98,12 +101,40 @@ record `industrialcontrol` → `mbillc.github.io` in the `modelbased.cloud` zone
 verified for the MBILLC organization. Each deployment writes `/version.txt` with the library
 release it shows.
 
-A deployment happens only
+### After a library release
 
-* by hand: *Actions → site → Run workflow* on `main` with **deploy** ticked (and optionally a
-  library tag or branch as **ref**; empty means the latest release);
-* on a `repository_dispatch` of type `library-release` (`client_payload.ref` = the tag), which
-  needs a token with access to this repository in the sending repository; or
-* by the daily check (05:17 UTC), when the library's latest release differs from
-  `/version.txt` and the repository variable `AUTO_DEPLOY` is `true`. Without the variable the
-  check only reports a notice.
+The site follows a library release by itself:
+
+1. Publishing the release starts the library's `regression.yml` on the tag (about 70 minutes).
+2. This repository's workflow looks every hour for a library release newer than `/version.txt`.
+   The library can also ask at once, with a `repository_dispatch` of type `library-release`
+   (`client_payload.ref` = the tag), which needs a token with access to this repository there.
+3. If there is no release `report-<tag>` here yet, the workflow takes the report from a
+   successful regression run on the tag and the tag's commit, checks that every enabled case of
+   both case lists is in it, and publishes it as `report-<tag>`.
+4. It builds the site and deploys it.
+
+Until there is a complete report, the site stays as it is: a release without a test report does not
+replace a site that has one. The check says why in a notice and looks again an hour later. A
+failed regression run therefore holds the release back until a run on the tag succeeds
+(*Actions → regression → Run workflow* in the library, with the tag as the branch and `both`) or
+a report is published by hand. Pre-releases are not deployed, and an older release does not
+replace a newer one.
+
+`EVENT=schedule python3 -I tools/release_watch.py plan` shows what the check would do now, and
+changes nothing.
+
+**To hold it**, set the repository variable `AUTO_DEPLOY` to `false`: then neither the check nor the
+dispatch publishes or deploys anything. Delete the variable to go on. It is not needed otherwise.
+
+**The hourly check can stop.** GitHub disables scheduled workflows in a public repository after 60
+days without activity in it. Then enable the workflow again under *Actions → release-check*. The
+schedule has a workflow file of its own, so that `site.yml` stays enabled: the dispatch does not
+depend on the schedule and is the safe way. Keep the library's token for it valid.
+
+### By hand
+
+*Actions → site → Run workflow* on `main` with **deploy** ticked, and optionally a library tag or
+branch as **ref** (empty means the latest release). This deploys at once, also when `AUTO_DEPLOY` is
+`false` and also without a test report. After a branch was deployed by hand, the
+hourly check replaces it with the latest release as soon as that has a report.
