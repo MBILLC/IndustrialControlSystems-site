@@ -21,6 +21,7 @@ import argparse
 import json
 import re
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 HEADING = re.compile(r"^(#{1,4})\s+(.+?)\s*$")
@@ -40,6 +41,28 @@ def text(v):
 
 def prose(lines):
     return ANNOTATION.sub(lambda m: f"`{m.group(0)}`", "\n".join(lines))
+
+
+class RowCounter(HTMLParser):
+    """Counts the rows of a block's tables, not those of a table inside a cell (a fold-out)."""
+
+    def __init__(self):
+        super().__init__()
+        self.depth = self.rows = 0
+
+    def handle_starttag(self, tag, attrs):
+        self.depth += tag == "table"
+        self.rows += tag == "tr" and self.depth == 1
+
+    def handle_endtag(self, tag):
+        self.depth -= tag == "table"
+
+
+def count_rows(html):
+    counter = RowCounter()
+    counter.feed(html)
+    counter.close()
+    return counter.rows
 
 
 def notebooks(library: Path):
@@ -105,8 +128,7 @@ def convert(paths):
                     continue                     # "part n of N": the parts are one page here
                 if ">checks satisfied<" in html:
                     summary = [{"name": k, "value": v} for k, v in KPI.findall(html)]
-                rows = html.count("<tr")
-                blocks.append({"kind": "html", "html": html, "rows": rows})
+                blocks.append({"kind": "html", "html": html, "rows": count_rows(html)})
     return {"css": css, "summary": summary, "blocks": blocks}
 
 
