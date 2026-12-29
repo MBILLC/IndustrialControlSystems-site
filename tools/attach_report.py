@@ -6,8 +6,9 @@ report-<tag> of this site repository (MBILLC/IndustrialControlSystems-site). The
 immutable once published, so a report made after the release cannot be attached to them; the
 site falls back to a modcheck-report.zip on the library release itself if one was attached
 before publishing. Its default engine is Modelon Impact. A release is tested by one case list per
-library, each run by itself with ModCheck on a machine logged in to Impact, on the release's tag;
-each writes its own bundle (its library's Resources/HtmlReports/). Then, from the library checkout:
+library, on the release's tag; each writes its own bundle. The library's workflow regression.yml does
+that, and tools/release_watch.py then calls this script. By hand, with bundles made by ModCheck in
+each library's Resources/HtmlReports/, from the library checkout:
 
   tools/attach_report.py --tag v2.1.0 --bundle IndustrialControlSystems/Resources/HtmlReports
                          --bundle Tests/Resources/HtmlReports      # check, zip, upload
