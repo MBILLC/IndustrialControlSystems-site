@@ -1,14 +1,16 @@
 # Build the site on every push and pull request. Deploy to GitHub Pages
-# (https://industrialcontrol.modelbased.cloud, Pages source "GitHub Actions", only from main) when
+# (Pages source "GitHub Actions", only from main) when
 #   * run by hand with deploy=true, or
 #   * a library release is newer than the one the site shows (its /version.txt) and has its test
-#     report. release-check.yml looks for it every hour; the library's regression workflow can ask
+#     report. release-check.yml looks for it every hour; the library's test workflow can ask
 #     at once (repository_dispatch, type library-release, client_payload.ref = the tag).
-# The test report of a release is made by the library's workflow regression.yml. When its run on
-# the tag has succeeded with both case lists, the job 'publish' publishes it here as the release
-# report-<tag>, and the site is built from that. Without a report the site stays as it is.
+# The test report of a release is made by the library's test workflows (tools/library.json). When
+# they have succeeded on the tag with their full case lists, the job 'publish' publishes the report
+# here as the release report-<tag>, and the site is built from that. Without a report the site stays
+# as it is.
 # The repository variable AUTO_DEPLOY=false holds all this; a run by hand still deploys.
 # The decision is made by tools/release_watch.py, tested by tools/selftest_release.py.
+# This file is the same in all library sites; what differs is in tools/library.json.
 name: site
 
 on:
@@ -70,7 +72,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Publish the test report of the library's regression run
+      - name: Publish the test report of the library's runs
         env:
           GH_TOKEN: ${{ github.token }}
           REF: ${{ needs.decide.outputs.ref }}
@@ -124,9 +126,7 @@ jobs:
         uses: actions/configure-pages@v6
         if: needs.decide.outputs.deploy == 'true'
       - name: Self-test of the report tools
-        run: |
-          python3 -I tools/selftest_report.py
-          python3 -I tools/selftest_release.py
+        run: for t in tools/selftest_*.py; do echo "== $t"; python3 -I "$t"; done
       - name: Fetch the ModCheck report bundle of the release
         # The bundle (modcheck-report.zip: one HtmlReports folder, or one folder per library, each
         # an HtmlReports folder) is the asset of this repository's release report-<tag>
@@ -134,15 +134,16 @@ jobs:
         # import_report.py takes either layout. A deployment that follows a release needs the report
         # (REQUIRE_REPORT): a failed download must not put a site without it online.
         run: |
-          ref="${REF:-$(gh release view -R MBILLC/IndustrialControlSystems --json tagName -q .tagName 2>/dev/null || true)}"
+          library=$(jq -r .library tools/library.json)
+          ref="${REF:-$(gh release view -R "$library" --json tagName -q .tagName 2>/dev/null || true)}"
           if [[ -z "$ref" ]]; then   # no release yet: the default branch
-            ref=$(gh repo view MBILLC/IndustrialControlSystems --json defaultBranchRef -q .defaultBranchRef.name)
+            ref=$(gh repo view "$library" --json defaultBranchRef -q .defaultBranchRef.name)
             echo "::notice::The library has no release yet; documenting its branch $ref"
           fi
           echo "REF=$ref" >> "$GITHUB_ENV"
           mkdir -p ${{ runner.temp }}/bundle
           if gh release download "report-$ref" -R "$GITHUB_REPOSITORY" -p modcheck-report.zip -D ${{ runner.temp }} ||
-             gh release download "$ref" -R MBILLC/IndustrialControlSystems -p modcheck-report.zip -D ${{ runner.temp }}; then
+             gh release download "$ref" -R "$library" -p modcheck-report.zip -D ${{ runner.temp }}; then
             unzip -q ${{ runner.temp }}/modcheck-report.zip -d ${{ runner.temp }}/bundle
             if find ${{ runner.temp }}/bundle -maxdepth 2 -name report_state.json | grep -q . ; then
               echo "BUNDLE=${{ runner.temp }}/bundle" >> "$GITHUB_ENV"

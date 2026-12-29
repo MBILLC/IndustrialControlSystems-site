@@ -18,8 +18,9 @@ Status: published at <https://industrialcontrol.modelbased.cloud>.
 | `tools/import_credibility.py` | imports the release's credibility report (executed notebooks) for `/credibility/` |
 | `tools/import_report.py` | imports the ModCheck `HtmlReports` bundles, one per library |
 | `tools/attach_report.py` | publishes a release's bundles as `modcheck-report.zip` of the release `report-<tag>` |
-| `tools/release_watch.py` | decides whether a library release goes online, and publishes its test report from the library's regression run |
-| `tools/selftest_report.py`, `tools/selftest_release.py` | test the scripts above on synthetic data (run in CI) |
+| `tools/release_watch.py` | decides whether a library release goes online, and publishes its test report from the library's test runs |
+| `tools/library.json` | the library, the site, and the test workflows and case lists that a release needs |
+| `tools/selftest_*.py` | test the scripts above on synthetic data (run in CI) |
 | `.github/workflows/release-check.yml` | runs `site.yml` every hour to look for a new library release |
 | `.github/workflows/site.yml` | builds on push and pull request; deploys a new library release by itself once its test report is there, and on a manual run with `deploy` |
 
@@ -123,6 +124,16 @@ replace a newer one.
 
 `EVENT=schedule python3 -I tools/release_watch.py plan` shows what the check would do now, and
 changes nothing.
+
+**A further test workflow or case list** is one more entry in `tools/library.json`: under `workflows`
+its file, the name of its artifact, and each report folder in the artifact with the case list it must
+cover. From then on a release waits for all of them, so add it when the release that brings the
+workflow is due. Each list needs its own top package.
+
+**Shared with the other library site.** `site.yml`, `release-check.yml`, `release_watch.py`,
+`attach_report.py`, `import_report.py`, `selftest_release.py` and `selftest_report.py` are the same
+files in [Requirements-site](https://github.com/MBILLC/Requirements-site), so a fix can be copied. What
+differs is in `tools/library.json`.
 
 **To hold it**, set the repository variable `AUTO_DEPLOY` to `false`: then neither the check nor the
 dispatch publishes or deploys anything. Delete the variable to go on. It is not needed otherwise.

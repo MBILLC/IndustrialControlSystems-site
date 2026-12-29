@@ -1,0 +1,15 @@
+{
+  "library": "MBILLC/IndustrialControlSystems",
+  "site": "MBILLC/IndustrialControlSystems-site",
+  "version_url": "https://industrialcontrol.modelbased.cloud/version.txt",
+  "workflows": [
+    {
+      "file": "regression.yml",
+      "artifact": "regression-report-{run_number}",
+      "reports": {
+        "reports/applications": "IndustrialControlSystems/Resources/regression_cases.yaml",
+        "reports/tests": "Tests/Resources/regression_cases.yaml"
+      }
+    }
+  ]
+}

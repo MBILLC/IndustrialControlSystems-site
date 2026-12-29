@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # Copyright © 2026 Model Based Innovation LLC. All rights reserved.
-"""Self-test of tools/release_watch.py (which release to deploy, and is its test report there)
-and of tools/import_credibility.py (fold-outs in the claim tables).
+"""Self-test of tools/release_watch.py: which release to deploy, and is its test report there.
 
-release_watch.py runs as a command, as in the workflow, against a stand-in for the GitHub CLI: a
+This file is the same in all library sites: it uses a library of its own, not tools/library.json,
+of which it only checks the form. release_watch.py runs as a command, as in the workflow, against a stand-in for the GitHub CLI: a
 script named gh, first on PATH, that answers from files and logs each call. No network, no token.
 
 Only the Python standard library is used. Exit status 0 when every check passes.
@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -22,10 +21,14 @@ import zipfile
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
-LIB = "repos/MBILLC/IndustrialControlSystems"
-SITE = "repos/MBILLC/IndustrialControlSystems-site"
-LISTS = {"applications": ("IndustrialControlSystems", ["App_One", "App_Two"]),
-         "tests": ("Tests", ["T1", "T2", "T3"])}
+LIB = "repos/OWNER/Lib"
+SITE = "repos/OWNER/Lib-site"
+LISTS = {"applications": ("Lib", ["App_One", "App_Two"]),
+         "tests": ("Tests", ["T1", "T2", "T3"]),
+         "extended": ("Testing", ["E1", "E2"])}
+REGRESSION = {"file": "regression.yml", "artifact": "regression-report-{run_number}",
+              "reports": {"reports/applications": "Lib/cases.yaml", "reports/tests": "Tests/cases.yaml"}}
+EXTENDED = {"file": "extended.yml", "artifact": "extended-{run_number}", "reports": {"reports/extended": "Testing/cases.yaml"}}
 SHA = "a" * 40
 FAILED = []
 
@@ -96,15 +99,16 @@ def run_entry(number, conclusion="success", status="completed", **kw):
 class World:
     """The GitHub of one test: the library's latest release is v2.0.5."""
 
-    def __init__(self, tmp, name):
+    def __init__(self, tmp, name, workflows=(REGRESSION,)):
+        self.workflows = workflows
         self.root = tmp / name
         self.root.mkdir()
         self.answers = {}
         self.release("v2.0.4")
         self.release("v2.0.5")
         self.answers[f"{LIB}/releases/latest"] = self.answers[f"{LIB}/releases/tags/v2.0.5"]
-        for path, (pkg, cases) in LISTS.items():
-            self.answers[f"{LIB}/contents/{pkg}/Resources/regression_cases.yaml?ref={SHA}"] = {"text": case_list(cases)}
+        for pkg, cases in LISTS.values():
+            self.answers[f"{LIB}/contents/{pkg}/cases.yaml?ref={SHA}"] = {"text": case_list(cases)}
         self.runs()
 
     def release(self, tag, prerelease=False, assets=()):
@@ -116,27 +120,31 @@ class World:
         self.answers[f"{SITE}/releases/tags/report-{tag}"] = {"json": {
             "tag_name": f"report-{tag}", "draft": False, "prerelease": False, "assets": [{"name": a} for a in assets]}}
 
-    def runs(self, *lists_of_runs):
-        key = f"{LIB}/actions/workflows/regression.yml/runs?head_sha={SHA}&per_page=100"
+    def runs(self, *lists_of_runs, workflow="regression.yml"):
+        key = f"{LIB}/actions/workflows/{workflow}/runs?head_sha={SHA}&per_page=100"
         answers = [{"json": {"workflow_runs": r}} for r in lists_of_runs or [[]]]
         self.answers[key] = answers
 
-    def artifact(self, number, lists, expired=False, extra=()):
+    def artifact(self, number, lists, expired=False, extra=(), name="regression-report"):
         path = artifact(self.root / f"artifact{number}.zip", lists, extra)
         self.answers[f"{LIB}/actions/runs/{1000 + number}/artifacts?per_page=100"] = {"json": {"artifacts": [
-            {"id": 2000 + number, "name": f"regression-report-{number}", "expired": expired}]}}
+            {"id": 2000 + number, "name": f"{name}-{number}", "expired": expired}]}}
         self.answers[f"{LIB}/actions/artifacts/{2000 + number}/zip"] = {"file": str(path)}
 
     def call(self, *args, **env):
         (self.root / "answers.json").write_text(json.dumps(self.answers))
         (self.root / "calls.log").write_text("")
+        (self.root / "library.json").write_text(json.dumps({
+            "library": "OWNER/Lib", "site": "OWNER/Lib-site", "version_url": "http://127.0.0.1:9/version.txt",
+            "workflows": self.workflows}))
         out = self.root / "output"
         out.write_text("")
         bin_dir = self.root / "bin"
         bin_dir.mkdir(exist_ok=True)
         (bin_dir / "gh").write_text(GH)
         (bin_dir / "gh").chmod(0o755)
-        r = subprocess.run([sys.executable, "-I", str(TOOLS / "release_watch.py"), *args], text=True,
+        r = subprocess.run([sys.executable, "-I", str(TOOLS / "release_watch.py"), "--config",
+                            str(self.root / "library.json"), *args], text=True,
                            capture_output=True, env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}",
                                                      "FAKE_GH": str(self.root), "GITHUB_OUTPUT": str(out), **env})
         r.out = dict(line.split("=", 1) for line in out.read_text().splitlines())
@@ -148,7 +156,7 @@ class World:
             "REF_INPUT": "", "DEPLOY_INPUT": "", "AUTO_DEPLOY": "", **env})
 
 
-FULL = {name: cases for name, (_, cases) in LISTS.items()}
+FULL = {name: LISTS[name][1] for name in ("applications", "tests")}
 
 
 def test_plan(tmp):
@@ -223,6 +231,14 @@ def test_plan(tmp):
     r = w.plan()
     check(r.returncode != 0 and r.out.get("deploy") != "true", "plan: an API error is an error, not 'no report'")
 
+    w = World(tmp, "nolist")
+    w.runs([run_entry(20)])
+    w.artifact(20, FULL)
+    del w.answers[f"{LIB}/contents/Tests/cases.yaml?ref={SHA}"]
+    expect(w.plan(), "a release without one of the case lists", False, says="Tests/cases.yaml")
+    r = w.call("plan", EVENT="schedule", REF_INPUT="", DEPLOY_INPUT="", AUTO_DEPLOY="")
+    expect(r, "the site's version cannot be read: waits", False, says="version.txt")
+
     w = World(tmp, "bad")
     w.report("v2.0.5")
     for tag in ("", "master", "v2.0", "v2.0.5-rc1", "v2.0.5\n", "v2.0.5\ndeploy=true", "v2.0.5; id", "$(id)",
@@ -254,13 +270,13 @@ def test_publish(tmp):
     w.artifact(20, FULL, extra=[("../evil.txt", "x"), ("reports/tests/../../../evil2.txt", "x"), ("gh", "x")])
     r = w.call("publish", "--tag", "v2.0.5")
     create = [c for c in r.calls if c[:2] == ["release", "create"]]
-    check(r.returncode == 0 and len(create) == 1 and create[0][2] == "report-v2.0.5"
+    check(r.returncode == 0 and len(create) == 1 and create[0][2] == "report-v2.0.5" and "OWNER/Lib-site" in create[0]
           and create[0][3].endswith("modcheck-report.zip"), f"publish: one release report-<tag> {r.stderr[-300:]}")
     if create:
         with zipfile.ZipFile(create[0][3]) as z:
             names = z.namelist()
             state = z.read("Tests/report_state.json").decode()
-        check({"IndustrialControlSystems/index.html", "Tests/index.html"} <= set(names)
+        check({"Lib/index.html", "Tests/index.html"} <= set(names)
               and not any("evil" in n or "log" in n or n == "gh" for n in names),
               "publish: one folder per library, nothing else from the artifact")
         check("/tmp/x" not in state, "publish: local paths removed")
@@ -273,36 +289,37 @@ def test_publish(tmp):
     check(r.returncode != 0 and not r.calls, "publish: refuses a bad tag")
 
 
-def test_credibility(tmp):
-    """A claim table as the 2.0.6 report writes it: fold-outs with lists and links in its cells."""
-    def cell(i, body=""):
-        return (f'<div><a href="https://github.com/O/R/blob/v1/Lib/A.mo#L{i}">claim-{i}</a></div>'
-                f'<details><summary>1 test(s), 1 check(s)</summary><ul><li><a href="/tests/T{i}">T{i}</a>'
-                f'<ul><li>check: passed, error / toler&shy;ance 0.1</li></ul></li></ul>{body}</details>')
+def test_two_workflows(tmp):
+    """A second workflow in library.json: the release waits for the reports of both."""
+    w = World(tmp, "two", (REGRESSION, EXTENDED))
+    extended = {"extended": LISTS["extended"][1]}
+    w.runs([run_entry(20)])
+    w.artifact(20, FULL)
+    r = w.plan()
+    check(r.out.get("deploy") == "false" and "extended.yml has no run" in r.stdout,
+          "two workflows: only the first has run: waits")
+    check(w.call("publish", "--tag", "v2.0.5").returncode != 0 and not any(c[0] == "release" for c in r.calls),
+          "two workflows: half a report is not published")
+    w.runs([run_entry(7, None, "in_progress")], workflow="extended.yml")
+    r = w.plan()
+    check(r.out.get("deploy") == "false" and "extended.yml run 7 is still going" in r.stdout,
+          "two workflows: the second is still going: waits")
+    w.runs([run_entry(7)], workflow="extended.yml")
+    w.artifact(7, extended, name="extended")
+    r = w.plan()
+    check(r.out.get("deploy") == r.out.get("publish") == "true", f"two workflows: both complete: deploys {r.stdout}{r.stderr}")
+    r = w.call("publish", "--tag", "v2.0.5")
+    create = [c for c in r.calls if c[:2] == ["release", "create"]]
+    names = zipfile.ZipFile(create[0][3]).namelist() if create else []
+    check({"Lib/index.html", "Tests/index.html", "Testing/index.html"} <= set(names),
+          "two workflows: one report with the bundles of both")
 
-    def table(n, body=""):
-        return ('<table class="dataframe rd-tbl"><caption>claims &lt;tr&gt;</caption><thead><tr><th>claim</th></tr></thead>'
-                "<tbody>" + "".join(f"<tr><td>{cell(i, body)}</td></tr>" for i in range(n)) + "</tbody></table>")
 
-    inner = "<table><tr><td>a</td></tr><tr><td>b</td></tr></table>"
-    tables = [table(3), table(40, inner), table(70)]
-    nb = {"cells": [{"cell_type": "markdown", "source": "# Part\n## 3 Claims\ntext"}] + [
-        {"cell_type": "code", "source": "show()", "execution_count": i + 1,
-         "outputs": [{"output_type": "display_data", "data": {"text/html": t}}]} for i, t in enumerate(tables)]}
-    folder = tmp / "credlib" / "Resources" / "Notebooks"
-    folder.mkdir(parents=True)
-    (folder / "Lib_Credibility_Part1.ipynb").write_text(json.dumps(nb), encoding="utf-8")
-    (tmp / "credsite").mkdir()
-    r = subprocess.run([sys.executable, "-I", str(TOOLS / "import_credibility.py"), "--library", str(tmp / "credlib"),
-                        "--site", str(tmp / "credsite")], capture_output=True, text=True)
-    check(r.returncode == 0, f"credibility: import of a report with fold-outs {r.stderr[-300:]}")
-    blocks = [b for b in json.loads((tmp / "credsite/data/credibility.json").read_text(encoding="utf-8"))["blocks"]
-              if b["kind"] == "html"]
-    check([b["html"] for b in blocks] == tables, "credibility: details and links pass through unchanged")
-    check([b["rows"] for b in blocks] == [4, 41, 71],
-          f"credibility: only the table's own rows count, not those in a fold-out ({[b['rows'] for b in blocks]})")
-    limit = int(re.search(r"default 0 \.rows\)\) (\d+)", (TOOLS.parent / "layouts/credibility/single.html").read_text()).group(1))
-    check([b["rows"] > limit for b in blocks] == [False, False, True], "credibility: only the long table is folded")
+def test_site_config():
+    cfg = json.loads((TOOLS / "library.json").read_text(encoding="utf-8"))
+    check(all(cfg[k].count("/") == 1 for k in ("library", "site")) and cfg["version_url"].startswith("https://")
+          and cfg["workflows"] and all(w["file"] and "{run_number}" in w["artifact"] and w["reports"] for w in cfg["workflows"]),
+          "library.json: the form that release_watch.py reads")
 
 
 def main():
@@ -310,7 +327,8 @@ def main():
         tmp = Path(d)
         test_plan(tmp)
         test_publish(tmp)
-        test_credibility(tmp)
+        test_two_workflows(tmp)
+        test_site_config()
     print(f"\n{len(FAILED)} failed" if FAILED else "\nall checks passed")
     return 1 if FAILED else 0
 
